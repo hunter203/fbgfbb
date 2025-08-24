@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ethics Keyword Estimator</title>
+  <style>
+    :root {
+      --bg: #0f172a;          /* slate-900 */
+      --panel: #111827;       /* gray-900 */
+      --muted: #94a3b8;       /* slate-400 */
+      --text: #e5e7eb;        /* gray-200 */
+      --accent: #a78bfa;      /* violet-400 */
+      --chip: #1f2937;        /* gray-800 */
+      --good: #10b981;        /* emerald-500 */
+      --bad: #ef4444;         /* red-500 */
+      --warn: #f59e0b;        /* amber-500 */
+      --border: #243244;      /* slate-ish */
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text); background: radial-gradient(1200px 600px at 10% -10%, #1d2a45 0%, #0f172a 40%), var(--bg);
+    }
+    .container { max-width: 1000px; margin: 32px auto; padding: 0 20px; }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { font-size: clamp(24px, 3vw, 34px); margin: 0; letter-spacing: .3px; }
+    .tagline { color: var(--muted); margin-left: 2px; }
+
+    .card { background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01)); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .section { padding: 18px; }
+
+    .controls { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 780px) { .controls { grid-template-columns: 1.2fr .8fr .8fr; } }
+
+    textarea {
+      width: 100%; resize: vertical; min-height: 110px; font: inherit; color: var(--text);
+      background: #0b1220; border: 1px solid var(--border); border-radius: 14px; padding: 14px 14px; line-height: 1.35;
+    }
+    select, input[type="text"], input[type="number"] {
+      width: 100%; padding: 12px 12px; border-radius: 12px; border: 1px solid var(--border); background: #0b1220; color: var(--text);
+    }
+    label { font-size: 12px; color: var(--muted); display: block; margin: 0 0 8px; }
+
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 780px) { .row { grid-template-columns: 2fr 1fr; } }
+
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    button {
+      appearance: none; cursor: pointer; border-radius: 12px; padding: 10px 14px; border: 1px solid var(--border); color: var(--text);
+      background: linear-gradient(180deg, #1e293b, #0f172a); font-weight: 600; letter-spacing: .2px; transition: transform .06s ease, filter .2s ease, background .2s ease;
+    }
+    button.primary { background: linear-gradient(180deg, #6d28d9, #5b21b6); border-color: #4c1d95; }
+    button.ghost { background: #0b1220; font-weight: 500; }
+    button:active { transform: translateY(1px); }
+
+    .scorewrap { padding: 18px; display: grid; gap: 10px; }
+    .meter { height: 16px; width: 100%; background: #0b1220; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .bar { height: 100%; width: 50%; background: linear-gradient(90deg, var(--bad), var(--good)); filter: saturate(1.2); transition: width .4s ease, background .2s linear; }
+    .scoreline { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .scoreline .big { font-weight: 800; font-size: clamp(18px, 2.4vw, 22px); }
+    .scoreline small { color: var(--muted); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { font-size: 12px; padding: 8px 10px; border-radius: 999px; background: var(--chip); border: 1px solid var(--border); opacity: .95; }
+    .chip.pos { border-color: rgba(16,185,129,.5); }
+    .chip.neg { border-color: rgba(239,68,68,.55); }
+    .chip.neu { border-color: rgba(245,158,11,.5); }
+
+    .panel-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px) { .panel-grid { grid-template-columns: 1.2fr .8fr; } }
+
+    .panel { background: #0b1220; border: 1px solid var(--border); border-radius: 14px; padding: 14px; min-height: 120px; }
+    .panel h3 { margin: 0 0 10px; font-size: 14px; letter-spacing: .2px; color: var(--muted); text-transform: uppercase; }
+    .panel .content { font-size: 14px; line-height: 1.4; }
+
+    .annotated { white-space: pre-wrap; line-height: 1.45; }
+    mark { padding: 1px 4px; border-radius: 6px; }
+    mark.pos { background: rgba(16,185,129,.18); outline: 1px solid rgba(16,185,129,.35); }
+    mark.neg { background: rgba(239,68,68,.2); outline: 1px solid rgba(239,68,68,.4); }
+
+    .table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .table th, .table td { padding: 8px 10px; border-bottom: 1px dashed rgba(148,163,184,.2); text-align: left; }
+    .table th { color: var(--muted); font-weight: 600; }
+    .table td.weight { font-variant-numeric: tabular-nums; }
+
+    footer { color: var(--muted); font-size: 12px; margin-top: 14px; }
+    .note { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Ethics Keyword Estimator</h1>
+      <div class="tagline">Highlight key phrases and estimate how ethical a described situation is.</div>
+    </header>
+
+    <div class="card section">
+      <div class="controls">
+        <div>
+          <label for="situation">Describe the situation</label>
+          <textarea id="situation" placeholder="e.g., Should I stop accepting gifts from clients?"></textarea>
+          <div class="buttons">
+            <button class="primary" id="analyze">Analyze</button>
+            <button class="ghost" id="sample1">Sample: steal from my employer</button>
+            <button class="ghost" id="sample2">Sample: stop accepting gifts</button>
+          </div>
+        </div>
+        <div>
+          <label for="domain">Audience / context</label>
+          <select id="domain">
+            <option>General</option>
+            <option>Accounting</option>
+            <option>Engineering</option>
+            <option>Law</option>
+          </select>
+          <div class="note" style="margin-top:8px">Weights are tuned per selection (e.g., independence for Accounting, safety for Engineering, confidentiality for Law).</div>
+        </div>
+        <div>
+          <label>Quick add custom keyword</label>
+          <div class="row" style="grid-template-columns: 1.2fr .6fr .6fr auto;">
+            <input type="text" id="customPhrase" placeholder="phrase (e.g., refuse gifts)" />
+            <select id="customPolarity">
+              <option value="pos">Positive</option>
+              <option value="neg">Negative</option>
+            </select>
+            <input type="number" id="customWeight" placeholder="weight" value="15" min="-100" max="100" />
+            <button id="addCustom">Add</button>
+          </div>
+          <div class="note" style="margin-top:6px">Tip: weights are roughly −80 (severely unethical) to +40 (strongly ethical).</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card scorewrap" style="margin-top:14px">
+      <div class="scoreline">
+        <div class="big" id="scoreText">Ethical estimate: 50 / 100 (neutral)</div>
+        <small id="riskText">Unethical risk: 50%</small>
+      </div>
+      <div class="meter"><div class="bar" id="bar" style="width:50%"></div></div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="panel-grid" style="margin-top:14px">
+      <div class="panel">
+        <h3>Highlighted phrases</h3>
+        <div id="annotated" class="content annotated">—</div>
+      </div>
+      <div class="panel">
+        <h3>Why this score?</h3>
+        <div class="content">
+          <table class="table" id="explainTable">
+            <thead><tr><th>Phrase</th><th>Category</th><th>Effect</th><th class="weight">Weight</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      This heuristic tool highlights keywords to aid judgment; it isn’t legal, engineering, or accounting advice. Use professional standards and applicable law.
+    </footer>
+  </div>
+
+<script>
+  // --- Keyword dictionaries -------------------------------------------------
+  // Each entry: { phrase, weight, category, type: 'neg'|'pos' }
+  // We evaluate multi-word phrases first, then single words.
+  const BASELINE = 50; // neutral
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+  const entries = [
+    // Strong negatives
+    { phrase: 'steal', weight: -80, category: 'Honesty/Property', type: 'neg' },
+    { phrase: 'theft', weight: -80, category: 'Honesty/Property', type: 'neg' },
+    { phrase: 'embezzle', weight: -80, category: 'Financial Fraud', type: 'neg' },
+    { phrase: 'embezzlement', weight: -80, category: 'Financial Fraud', type: 'neg' },
+    { phrase: 'fraud', weight: -75, category: 'Financial Fraud', type: 'neg' },
+    { phrase: 'bribe', weight: -70, category: 'Corruption', type: 'neg' },
+    { phrase: 'kickback', weight: -70, category: 'Corruption', type: 'neg' },
+    { phrase: 'falsify', weight: -70, category: 'Honesty/Records', type: 'neg' },
+    { phrase: 'fabricate', weight: -65, category: 'Honesty/Records', type: 'neg' },
+    { phrase: 'sabotage', weight: -70, category: 'Duty of Care', type: 'neg' },
+    { phrase: 'harass', weight: -60, category: 'Respect/Harassment', type: 'neg' },
+    { phrase: 'discriminate', weight: -60, category: 'Fairness/Respect', type: 'neg' },
+    { phrase: 'insider trading', weight: -75, category: 'Market Integrity', type: 'neg' },
+    { phrase: 'launder money', weight: -75, category: 'Financial Crime', type: 'neg' },
+    { phrase: 'dump toxic waste', weight: -70, category: 'Environment', type: 'neg' },
+    { phrase: 'destroy evidence', weight: -70, category: 'Justice/Procedure', type: 'neg' },
+    { phrase: 'witness tampering', weight: -75, category: 'Justice/Procedure', type: 'neg' },
+    { phrase: 'backdoor', weight: -60, category: 'Privacy/Security', type: 'neg' },
+    { phrase: 'breach confidentiality', weight: -65, category: 'Confidentiality', type: 'neg' },
+
+    // Moderate negatives
+    { phrase: 'accept gifts', weight: -25, category: 'Gifts/Influence', type: 'neg' },
+    { phrase: 'accepting gifts', weight: -25, category: 'Gifts/Influence', type: 'neg' },
+    { phrase: 'gift from client', weight: -25, category: 'Gifts/Influence', type: 'neg' },
+    { phrase: 'conflict of interest', weight: -35, category: 'Conflicts', type: 'neg' },
+    { phrase: 'misstate', weight: -40, category: 'Honesty/Records', type: 'neg' },
+    { phrase: 'cover up', weight: -45, category: 'Honesty/Transparency', type: 'neg' },
+    { phrase: 'withhold information', weight: -35, category: 'Honesty/Transparency', type: 'neg' },
+    { phrase: 'unsafe', weight: -40, category: 'Safety', type: 'neg' },
+
+    // Positive commitments
+    { phrase: 'stop accepting gifts', weight: +28, category: 'Gifts/Influence', type: 'pos' },
+    { phrase: 'refuse gifts', weight: +22, category: 'Gifts/Influence', type: 'pos' },
+    { phrase: 'disclose', weight: +18, category: 'Transparency', type: 'pos' },
+    { phrase: 'report', weight: +18, category: 'Transparency', type: 'pos' },
+    { phrase: 'comply', weight: +20, category: 'Law/Compliance', type: 'pos' },
+    { phrase: 'obtain consent', weight: +22, category: 'Consent/Privacy', type: 'pos' },
+    { phrase: 'recuse', weight: +22, category: 'Conflicts', type: 'pos' },
+    { phrase: 'independent', weight: +18, category: 'Independence', type: 'pos' },
+    { phrase: 'audit', weight: +16, category: 'Controls/Audit', type: 'pos' },
+    { phrase: 'safety first', weight: +20, category: 'Safety', type: 'pos' },
+    { phrase: 'anonymize', weight: +18, category: 'Privacy/Security', type: 'pos' },
+  ];
+
+  // Domain multipliers to emphasize different professions
+  const domainMultipliers = {
+    'General': {},
+    'Accounting': {
+      'Financial Fraud': 1.4,
+      'Independence': 1.3,
+      'Gifts/Influence': 1.25,
+      'Conflicts': 1.25,
+      'Honesty/Records': 1.2,
+      'Transparency': 1.1
+    },
+    'Engineering': {
+      'Safety': 1.5,
+      'Environment': 1.3,
+      'Privacy/Security': 1.4,
+      'Honesty/Records': 1.15
+    },
+    'Law': {
+      'Confidentiality': 1.5,
+      'Justice/Procedure': 1.4,
+      'Conflicts': 1.3,
+      'Transparency': 1.15,
+      'Honesty/Transparency': 1.2
+    }
+  };
+
+  // Simple utilities
+  const escapeHTML = (s) => s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  const normalize = (s) => s.toLowerCase().replace(/[\\t\\n]+/g, ' ');
+
+  // Negation detection: check if negation word appears close before a hit
+  const hasNegationBefore = (text, startIdx) => {
+    const window = 28; // chars to look back
+    const slice = text.slice(Math.max(0, startIdx - window), startIdx).toLowerCase();
+    return /(not|never|don\\'t|do not|shouldn\\'t|should not|stop|avoid|refuse|decline|ban|no longer|quit)\\s?$/i.test(slice.trim());
+  };
+
+  // Build regexes, prioritize multi-word phrases first
+  const sortedEntries = entries
+    .map(e => ({ ...e, regex: new RegExp(`\\\\b${e.phrase.replace(/[-/\\\\^$*+?.()|[\\]{}]/g, r => `\\\\${r}`)}\\\\b`, 'gi') }))
+    .sort((a,b) => b.phrase.length - a.phrase.length);
+
+  // Allow adding user-defined entries
+  const customEntries = [];
+
+  function analyze(text, domain) {
+    const domainMap = domainMultipliers[domain] || {};
+    let score = BASELINE;
+    const matches = [];
+    const taken = []; // ranges for highlighting
+
+    const norm = text; // keep original case for highlighting; use regexes with /i
+
+    for (const list of [customEntries, sortedEntries]) {
+      for (const entry of list) {
+        entry.regex.lastIndex = 0; // reset
+        let m;
+        while ((m = entry.regex.exec(norm)) !== null) {
+          const start = m.index, end = start + m[0].length;
+          const negated = hasNegationBefore(norm, start);
+          const baseWeight = entry.weight;
+          const signed = negated ? -baseWeight : baseWeight; // invert if negated
+          const cat = entry.category || 'General';
+          const factor = domainMap[cat] || 1.0;
+          const applied = signed * factor;
+
+          score += applied * 0.4; // dampen contributions so multiple hits don’t max out instantly
+
+          matches.push({
+            phrase: m[0], baseWeight, applied: Math.round(applied),
+            category: cat, type: (signed >= 0 ? 'pos' : 'neg'), negated
+          });
+
+          taken.push({ start, end, type: (signed >= 0 ? 'pos' : 'neg') });
+        }
+      }
+    }
+
+    score = Math.max(0, Math.min(100, Math.round(score)));
+    return { score, matches, ranges: mergeRanges(taken) };
+  }
+
+  function mergeRanges(ranges) {
+    ranges.sort((a,b) => a.start - b.start);
+    const merged = [];
+    for (const r of ranges) {
+      if (!merged.length || r.start > merged[merged.length-1].end) merged.push({ ...r });
+      else merged[merged.length-1].end = Math.max(merged[merged.length-1].end, r.end);
+    }
+    return merged;
+  }
+
+  function annotate(text, ranges) {
+    if (!ranges.length) return escapeHTML(text);
+    let out = '';
+    let i = 0;
+    for (const r of ranges) {
+      out += escapeHTML(text.slice(i, r.start));
+      const chunk = escapeHTML(text.slice(r.start, r.end));
+      out += `<mark class="${r.type}">${chunk}</mark>`;
+      i = r.end;
+    }
+    out += escapeHTML(text.slice(i));
+    return out;
+  }
+
+  function hueForScore(score) {
+    // 0 => red(0), 100 => green(120)
+    const hue = Math.round((score / 100) * 120);
+    return `hsl(${hue} 70% 45%)`;
+  }
+
+  // --- UI wiring ------------------------------------------------------------
+  const els = {
+    situation: document.getElementById('situation'),
+    analyze: document.getElementById('analyze'),
+    sample1: document.getElementById('sample1'),
+    sample2: document.getElementById('sample2'),
+    domain: document.getElementById('domain'),
+    bar: document.getElementById('bar'),
+    scoreText: document.getElementById('scoreText'),
+    riskText: document.getElementById('riskText'),
+    chips: document.getElementById('chips'),
+    annotated: document.getElementById('annotated'),
+    explainTable: document.getElementById('explainTable').querySelector('tbody'),
+    customPhrase: document.getElementById('customPhrase'),
+    customPolarity: document.getElementById('customPolarity'),
+    customWeight: document.getElementById('customWeight'),
+    addCustom: document.getElementById('addCustom'),
+  };
+
+  function run() {
+    const text = els.situation.value.trim();
+    if (!text) {
+      flashEmpty();
+      return;
+    }
+    const domain = els.domain.value;
+    const { score, matches, ranges } = analyze(text, domain);
+
+    // Score visuals
+    els.bar.style.width = `${score}%`;
+    els.bar.style.background = `linear-gradient(90deg, ${hueForScore(0)}, ${hueForScore(score)})`;
+    const tone = score >= 67 ? 'ethical' : (score <= 33 ? 'unethical' : 'neutral');
+    els.scoreText.textContent = `Ethical estimate: ${score} / 100 (${tone})`;
+    els.riskText.textContent = `Unethical risk: ${100 - score}%`;
+
+    // Chips
+    els.chips.innerHTML = '';
+    if (matches.length === 0) {
+      const chip = document.createElement('div');
+      chip.className = 'chip neu';
+      chip.textContent = 'No strong keywords detected';
+      els.chips.appendChild(chip);
+    } else {
+      matches.slice(0, 12).forEach(m => {
+        const chip = document.createElement('div');
+        chip.className = `chip ${m.type}`;
+        chip.textContent = `${m.phrase} (${m.applied>0?'+':''}${m.applied})`;
+        els.chips.appendChild(chip);
+      });
+    }
+
+    // Annotations
+    els.annotated.innerHTML = annotate(text, ranges);
+
+    // Explanation table
+    els.explainTable.innerHTML = '';
+    if (matches.length) {
+      matches.sort((a,b) => Math.abs(b.applied) - Math.abs(a.applied));
+      for (const m of matches.slice(0, 20)) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHTML(m.phrase)}${m.negated ? ' <small style="color:var(--muted)">(negation detected)</small>' : ''}</td>
+          <td>${escapeHTML(m.category)}</td>
+          <td>${m.type === 'pos' ? 'more ethical' : 'less ethical'}</td>
+          <td class="weight">${m.applied > 0 ? '+' : ''}${m.applied}</td>
+        `;
+        els.explainTable.appendChild(tr);
+      }
+    }
+  }
+
+  function flashEmpty() {
+    els.situation.style.outline = '2px solid var(--warn)';
+    setTimeout(() => els.situation.style.outline = 'none', 650);
+  }
+
+  els.analyze.addEventListener('click', run);
+  els.situation.addEventListener('keydown', (e) => { if ((e.ctrlKey||e.metaKey) && e.key === 'Enter') run(); });
+  els.sample1.addEventListener('click', () => {
+    els.situation.value = 'Should I steal from my employer?';
+    run();
+  });
+  els.sample2.addEventListener('click', () => {
+    els.situation.value = 'Should I stop accepting gifts from clients?';
+    run();
+  });
+
+  els.addCustom.addEventListener('click', () => {
+    const phrase = els.customPhrase.value.trim();
+    if (!phrase) return;
+    const pol = els.customPolarity.value;
+    let w = parseInt(els.customWeight.value, 10);
+    if (isNaN(w)) w = pol === 'pos' ? 12 : -12;
+    if (pol === 'pos' && w < 0) w = Math.abs(w);
+    if (pol === 'neg' && w > 0) w = -Math.abs(w);
+    customEntries.push({ phrase, weight: w, category: 'Custom', type: pol, regex: new RegExp(`\\b${phrase.replace(/[-/\\^$*+?.()|[\\]{}]/g, r => `\\${r}`)}\\b`, 'gi') });
+    els.customPhrase.value = '';
+  });
+
+  // Initialize with a friendly default to show behavior
+  els.situation.value = 'I discovered a conflict of interest and plan to disclose it and recuse myself.';
+  run();
+</script>
+</body>
+</html>
